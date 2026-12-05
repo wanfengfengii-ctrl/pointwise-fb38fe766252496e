@@ -9,6 +9,9 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from app.edition.history import read_edition_history
 from app.edition.pages import read_frozen_page
 from app.edition.publish import issue_edition
+from app.errata.adoptions import create_adoption, read_adoption
+from app.errata.approvals import create_approval, mark_adopted, read_approval, revoke_approval
+from app.errata.peer import PeerUnavailable
 from app.handover.read import read_handover
 from app.handover.seal import seal_handover
 from app.handover.shifts import register_shift
@@ -77,12 +80,14 @@ class WorkshopRequestHandler(BaseHTTPRequestHandler):
                 raise invalid('malformed request path') from None
             body = self._read_body() if write else None
             with closing(open_store(self.server.store_path)) as db:
+                self._status = None
                 if write:
                     with write_transaction(db):
                         status, response = self._write(db, parts, body)
                 else:
                     with read_view(db):
-                        status, response = 200, self._read(db, parts, target.query)
+                        response = self._read(db, parts, target.query)
+                        status = self._status if self._status is not None else 200
         except ServiceError as error:
             status = error.status
             response = {'error': error.code, 'message': str(error)}
@@ -114,6 +119,14 @@ class WorkshopRequestHandler(BaseHTTPRequestHandler):
             case ['handovers']:
                 shift_id = identifier(body.get('shift_id'), 'shift_id')
                 return 201, seal_handover(db, shift_id)
+            case ['errata-approvals']:
+                return create_approval(db, body, self.server.peer)
+            case ['errata-approvals', raw_id, 'revoke']:
+                return 200, revoke_approval(db, raw_id)
+            case ['errata-approvals', raw_id, 'mark-adopted']:
+                return 200, mark_adopted(db, raw_id, body)
+            case ['errata-adoptions']:
+                return create_adoption(db, body, self.server.peer)
         raise missing('route_not_found', 'unknown write endpoint')
 
     def _read(self, db, parts: list[str], query: str) -> dict:
@@ -137,6 +150,12 @@ class WorkshopRequestHandler(BaseHTTPRequestHandler):
                 return {'items': [item.as_dict() for item in items]}
             case ['handovers', raw_id]:
                 return read_handover(db, _numeric_path(raw_id, 'handover_id'))
+            case ['errata-approvals', raw_id]:
+                return read_approval(db, raw_id)
+            case ['errata-adoptions', raw_id]:
+                status, response = read_adoption(db, raw_id)
+                self._status = status
+                return response
         raise missing('route_not_found', 'unknown read endpoint')
 
     def send_json(self, status: int, response: dict) -> None:
@@ -153,9 +172,11 @@ def _utc_now() -> int:
 
 
 class WorkshopServer(ThreadingHTTPServer):
-    def __init__(self, address, store_path, *, clock=_utc_now, handler=WorkshopRequestHandler):
+    def __init__(self, address, store_path, *, clock=_utc_now, handler=WorkshopRequestHandler,
+                 peer=None):
         self.store_path = store_path
         self.clock = clock
+        self.peer = peer
         with closing(open_store(store_path)) as db:
             initialize_store(db)
         super().__init__(address, handler)
@@ -166,13 +187,14 @@ def main() -> None:
     parser.add_argument('--db', required=True)
     parser.add_argument('--host', default='127.0.0.1')
     parser.add_argument('--port', type=int, default=8080)
+    parser.add_argument('--peer', default=None)
     parser.add_argument('--init-only', action='store_true')
     options = parser.parse_args()
     if options.init_only:
         with closing(open_store(options.db)) as db:
             initialize_store(db)
         return
-    with WorkshopServer((options.host, options.port), options.db) as server:
+    with WorkshopServer((options.host, options.port), options.db, peer=options.peer) as server:
         host, port = server.server_address
         print(f'Workshop service listening on {host}:{port}', flush=True)
         try:

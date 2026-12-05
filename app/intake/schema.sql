@@ -67,6 +67,38 @@ CREATE TABLE IF NOT EXISTS review_items (
     UNIQUE (receipt_id, page_order)
 );
 
+CREATE TABLE IF NOT EXISTS errata_approvals (
+    approval_id TEXT PRIMARY KEY NOT NULL,
+    item_id INTEGER NOT NULL,
+    page_id INTEGER NOT NULL,
+    base_edition_id INTEGER NOT NULL,
+    replacement_text TEXT NOT NULL,
+    diagram_id TEXT NOT NULL,
+    card_id TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('approved', 'revoked', 'adopted')),
+    adoption_id TEXT
+);
+
+CREATE TABLE IF NOT EXISTS errata_adoptions (
+    adoption_id TEXT PRIMARY KEY NOT NULL,
+    diagram_id TEXT NOT NULL,
+    approval_id TEXT NOT NULL,
+    revision INTEGER NOT NULL CHECK (revision > 0),
+    status TEXT NOT NULL CHECK (status IN ('pending', 'committed', 'rejected')),
+    edition_id INTEGER REFERENCES editions(edition_id),
+    response TEXT
+);
+
+CREATE TABLE IF NOT EXISTS errata_editions (
+    edition_id INTEGER PRIMARY KEY REFERENCES editions(edition_id),
+    adoption_id TEXT NOT NULL,
+    approval_id TEXT NOT NULL UNIQUE,
+    item_id INTEGER NOT NULL,
+    page_id INTEGER NOT NULL,
+    card_id TEXT NOT NULL,
+    diagram_id TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS shifts (
     shift_id TEXT PRIMARY KEY NOT NULL,
     diagram_ids TEXT NOT NULL,

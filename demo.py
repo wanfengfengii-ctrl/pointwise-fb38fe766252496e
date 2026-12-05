@@ -5,6 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
 
+from app.intake.desk_link import seed_errata
 from app.intake.http import WorkshopRequestHandler, WorkshopServer
 
 
@@ -61,6 +62,38 @@ def _publish(client, diagram_id, pages, changes):
 def _expect(actual, expected):
     if actual != expected:
         raise AssertionError(f'expected {expected!r}, got {actual!r}')
+
+
+def run_errata(folder):
+    """Drive a real two-desk errata adoption over HTTP."""
+    with (running_workshop(folder / 'publisher.sqlite3', lambda: 120) as publisher,
+          running_workshop(folder / 'reviewer.sqlite3', lambda: 120) as reviewer):
+        pub, rev = WorkshopClient(publisher), WorkshopClient(reviewer)
+        publisher.peer = f'http://127.0.0.1:{reviewer.server_port}'
+        reviewer.peer = f'http://127.0.0.1:{publisher.server_port}'
+        sample = seed_errata(pub)
+        approval = rev.send('POST', '/errata-approvals', sample['approval'], expected=201)
+        _expect(approval['card_id'], 'A')
+        _expect(approval['status'], 'approved')
+        adopted = pub.send('POST', '/errata-adoptions', sample['adoption'], expected=201)
+        new_page = pub.send('GET', f"/pages/{adopted['pages'][0]['page_id']}")
+        old_page = pub.send('GET', f"/pages/{sample['page']['page_id']}")
+        history = pub.send('GET', '/editions/guide')['editions']
+        replay = pub.send('POST', '/errata-adoptions', sample['adoption'], expected=200)
+        return {
+            'case_id': 'errata',
+            'input': sample,
+            'new_card_texts': [(card['card_id'], card['text']) for card in new_page['cards']],
+            'old_card_texts': [(card['card_id'], card['text']) for card in old_page['cards']],
+            'errata': adopted['errata'],
+            'history_errata': history[-1].get('errata'),
+            'approval_status': rev.send('GET', '/errata-approvals/apr-a')['status'],
+            'replay_edition_id': replay['edition_id'],
+            'code_paths': [
+                'app/errata/approvals.py', 'app/errata/adoptions.py', 'app/errata/peer.py',
+                'app/edition/history.py', 'app/edition/publish.py',
+            ],
+        }
 
 
 def run_workday(db_path):
@@ -151,8 +184,11 @@ def run_workday(db_path):
 
 def main():
     with TemporaryDirectory(prefix='workshop-demo-') as directory:
-        result = run_workday(Path(directory) / 'workshop.sqlite3')
+        folder = Path(directory)
+        result = run_workday(folder / 'workshop.sqlite3')
+        errata = run_errata(folder)
     print('POINTWISE_SCENARIO ' + json.dumps(result, ensure_ascii=False, separators=(',', ':')))
+    print('POINTWISE_ERRATA ' + json.dumps(errata, ensure_ascii=False, separators=(',', ':')))
 
 
 if __name__ == '__main__':

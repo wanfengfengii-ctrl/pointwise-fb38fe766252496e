@@ -25,7 +25,22 @@ def read_edition_history(db: sqlite3.Connection, diagram_id: str) -> list[dict]:
            FROM editions AS e JOIN edition_pages AS p ON p.edition_id = e.edition_id
            WHERE e.diagram_id = ? ORDER BY e.edition_id, p.page_order''',
         (diagram_id,),
-    )
+    ).fetchall()
+    errata_rows = db.execute(
+        '''SELECT edition_id, adoption_id, approval_id, item_id, page_id, card_id
+           FROM errata_editions WHERE diagram_id = ?''',
+        (diagram_id,),
+    ).fetchall()
+    errata = {
+        row['edition_id']: {
+            'adoption_id': row['adoption_id'],
+            'approval_id': row['approval_id'],
+            'page_id': row['page_id'],
+            'item_id': row['item_id'],
+            'card_id': row['card_id'],
+        }
+        for row in errata_rows
+    }
     editions: dict[int, dict] = {}
     for row in rows:
         edition_id = row['edition_id']
@@ -36,6 +51,8 @@ def read_edition_history(db: sqlite3.Connection, diagram_id: str) -> list[dict]:
                 'previous_edition_id': row['previous_id'],
                 'pages': [],
             }
+            if edition_id in errata:
+                editions[edition_id]['errata'] = errata[edition_id]
         editions[edition_id]['pages'].append({
             'page_id': row['page_id'], 'page_key': row['page_key'], 'page_order': row['page_order']
         })
