@@ -1,0 +1,33 @@
+{
+  "diagram_id": "community-map",
+  "shift": {"shift_id": "weekday-evening", "diagram_ids": ["community-map"], "start": 1700000000, "end": 1700000600},
+  "signed_at": 1700000240,
+  "first_pages": [
+    {"page_key": "entrance", "width": 6, "height": 3, "cards": [
+      {"card_id": "B", "rect": [3, 0, 2, 2]},
+      {"card_id": "A", "rect": [0, 0, 2, 2]}
+    ]},
+    {"page_key": "back", "width": 6, "height": 3, "cards": []}
+  ],
+  "first_changes": [
+    {"op": "add", "card_id": "A", "text": "问路"},
+    {"op": "add", "card_id": "B", "text": "等候"}
+  ],
+  "revised_pages": [
+    {"page_key": "entrance", "width": 6, "height": 3, "cards": [
+      {"card_id": "D", "rect": [3, 0, 2, 2]},
+      {"card_id": "A", "rect": [0, 0, 2, 2]}
+    ]},
+    {"page_key": "back", "width": 6, "height": 3, "cards": [
+      {"card_id": "B", "rect": [0, 0, 2, 2]}
+    ]}
+  ],
+  "revised_changes": [
+    {"op": "move", "card_id": "B", "page_key": "back", "rect": [0, 0, 2, 2]},
+    {"op": "edit", "card_id": "B", "text": "请在蓝线后等候"},
+    {"op": "add", "card_id": "D", "text": "等候"}
+  ],
+  "edge_selection": [2, 0, 1, 2],
+  "single_selection": [0, 0, 1, 1],
+  "cross_selection": [1, 0, 3, 2]
+}
